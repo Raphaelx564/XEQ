@@ -8,7 +8,25 @@ A system-wide equalizer for macOS that lives in the menu bar. Every app's sound 
 - **Spatial Audio**: room reverb, 12 rooms
 - Output picker, **open at login**, **keyboard shortcuts**, **EQ per output device** (headphones and speakers keep their own EQ)
 
-Version 0.1. Written in Python on Apple's public APIs (Core Audio process taps, AVAudioEngine).
+Version 0.1.
+
+<!-- Screenshot or GIF: save it as docs/screenshot.png, then remove the comment marks around the next line -->
+<!-- ![XEQ window](docs/screenshot.png) -->
+
+## How it works
+
+- **Capture**: a Core Audio process tap (macOS 14.2+) takes the sound of every app except XEQ itself. The
+  tap and the real output device are joined in a private aggregate device, so input and output share one clock
+- **Real-time path**: a small Objective-C helper (`native/tapbridge.m`) runs in that device's IOProc and
+  drives an `AVAudioEngine` in manual rendering mode. No Python runs on the audio thread, and there is no
+  extra buffering between capture and playback
+- **Effects**: `AVAudioUnitEQ` (10 bands, or up to 16 freely placed bands) → `AVAudioUnitReverb` → boost →
+  Apple's peak limiter. Balance, stereo width and per-app volumes (one tap per app) are applied in the
+  native helper
+- **App**: Python 3.11 with PyObjC (Core Audio, AVFoundation, AppKit, ServiceManagement). The window is a
+  plain HTML/CSS/JS UI in pywebview; the spectrum and visualizer use a NumPy FFT; global shortcuts use
+  Carbon hot keys through ctypes. Packaged with py2app and signed ad hoc
+- **Tests**: offline checks that render audio through the effects and compare the numbers; no sound is played
 
 ## Requirements
 
@@ -21,15 +39,13 @@ Version 0.1. Written in Python on Apple's public APIs (Core Audio process taps, 
 ## Install
 
 ```sh
-git clone https://github.com/Shadow5647/XEQ.git ~/XEQ
+git clone https://github.com/Raphaelx564/XEQ.git ~/XEQ
 cd ~/XEQ
 /Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 scripts/build_app.sh            # builds XEQ.app and copies it to /Applications (about 1 minute)
 open /Applications/XEQ.app
 ```
-
-The repository is private: you need an invitation from its owner to clone it.
 
 `build_app.sh` builds in `~/Library/Caches/XEQ-build`, signs the app ad hoc (no Apple developer account
 needed), quits a running XEQ, and replaces `/Applications/XEQ.app`. An app built on your own Mac opens
